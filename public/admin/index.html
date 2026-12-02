@@ -47,25 +47,25 @@
     <button class="secondary" id="exportBtn">Export all as CSV</button>
     <div id="status"></div>
   </div>
- 
+
   <div class="card">
     <input id="searchBox" placeholder="Search by site, client, Chart ID, VES no. or recorded by…">
     <div id="tableHost"><div class="empty">Connect to a server above to see surveys.</div></div>
   </div>
 </main>
- 
+
 <script>
 (function(){
   "use strict";
   var LS_KEY = "ves_admin_connection_v1";
- 
+
   var baseUrlEl = document.getElementById("baseUrl");
   var apiKeyEl = document.getElementById("apiKey");
   var statusEl = document.getElementById("status");
   var tableHost = document.getElementById("tableHost");
   var searchEl = document.getElementById("searchBox");
   var lastRows = [];
- 
+
   function loadSaved(){
     try{
       var s = JSON.parse(localStorage.getItem(LS_KEY));
@@ -75,12 +75,12 @@
   function persist(){
     localStorage.setItem(LS_KEY, JSON.stringify({baseUrl: baseUrlEl.value.trim(), apiKey: apiKeyEl.value.trim()}));
   }
- 
+
   function setStatus(msg, cls){
     statusEl.textContent = msg;
     statusEl.className = cls || "";
   }
- 
+
   function fetchSurveys(){
     var base = baseUrlEl.value.trim().replace(/\/+$/,"");
     var key = apiKeyEl.value.trim();
@@ -106,47 +106,61 @@
       })
       .catch(function(err){ setStatus("Error: " + err.message, "err"); });
   }
- 
+
   function esc(s){
     return String(s==null?"":s).replace(/[&<>"']/g, function(c){
       return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
     });
   }
- 
+
   // a small log-log picture of the sounding curve, drawn from the saved readings
   function miniChart(readings){
     var pts = (readings || [])
-      .map(function(r){ return {x: parseFloat(r.ab2), y: parseFloat(r.rho)}; })
-      .filter(function(r){ return r.x > 0 && r.y > 0; })
-      .sort(function(a,b){ return a.x - b.x; });
+      .map(function(r){ return {x: parseFloat(r.ab2), y: parseFloat(r.rho), mn: parseFloat(r.mn2)}; })
+      .filter(function(r){ return r.x > 0 && r.y > 0; });
     if (pts.length < 2) return '<div class="mini" style="display:flex;align-items:center;justify-content:center;color:#7B8287;font-size:11px;">no curve</div>';
     var W=130, H=78, m=8;
     var lx = pts.map(function(p){ return Math.log10(p.x); }), ly = pts.map(function(p){ return Math.log10(p.y); });
     var x0=Math.min.apply(null,lx), x1=Math.max.apply(null,lx), y0=Math.min.apply(null,ly), y1=Math.max.apply(null,ly);
     if (x1===x0) x1=x0+1; if (y1===y0) y1=y0+1;
-    var xy = pts.map(function(p,i){
-      return [ m + (lx[i]-x0)/(x1-x0)*(W-2*m), H - m - (ly[i]-y0)/(y1-y0)*(H-2*m) ];
+    function px(p){ return m + (Math.log10(p.x)-x0)/(x1-x0)*(W-2*m); }
+    function py(p){ return H - m - (Math.log10(p.y)-y0)/(y1-y0)*(H-2*m); }
+    // one line per distinct MN/2, all on the same axes
+    var groups = [], by = {};
+    pts.forEach(function(p){
+      var key = (p.mn > 0) ? String(p.mn) : "none";
+      if (!by[key]){ by[key] = {mn: p.mn > 0 ? p.mn : Infinity, pts: []}; groups.push(by[key]); }
+      by[key].pts.push(p);
     });
-    var line = xy.map(function(c){ return c[0].toFixed(1)+","+c[1].toFixed(1); }).join(" ");
-    var dots = xy.map(function(c){ return '<circle cx="'+c[0].toFixed(1)+'" cy="'+c[1].toFixed(1)+'" r="2.4" fill="#fff" stroke="#A9631E" stroke-width="1.4"/>'; }).join("");
-    return '<svg class="mini" viewBox="0 0 '+W+' '+H+'"><polyline points="'+line+'" fill="none" stroke="#C67B2E" stroke-width="1.8" stroke-linejoin="round"/>'+dots+'</svg>';
+    groups.sort(function(a,b){ return a.mn - b.mn; });
+    var colours = ["#C67B2E", "#1F6E8C", "#4C7F2A", "#8E4A9E", "#B23A48", "#8A7F1E"];
+    var out = "";
+    groups.forEach(function(g, gi){
+      var c = colours[gi % colours.length];
+      g.pts.sort(function(a,b){ return a.x - b.x; });
+      if (g.pts.length > 1){
+        out += '<polyline points="' + g.pts.map(function(p){ return px(p).toFixed(1)+","+py(p).toFixed(1); }).join(" ") + '" fill="none" stroke="'+c+'" stroke-width="1.8" stroke-linejoin="round"/>';
+      }
+      g.pts.forEach(function(p){ out += '<circle cx="'+px(p).toFixed(1)+'" cy="'+py(p).toFixed(1)+'" r="2.4" fill="#fff" stroke="'+c+'" stroke-width="1.4"/>'; });
+    });
+    return '<svg class="mini" viewBox="0 0 '+W+' '+H+'">' + out + '</svg>';
   }
- 
+
   function matches(r, q){
     if (!q) return true;
     q = q.toLowerCase();
-    return [r.siteName, r.clientName, r.chartId, r.vesNo, r.operator, r.date].some(function(v){
+    return [r.siteName, r.clientName, r.chartId, r.vesNo, r.operator, r.date, r.projectOffice, r.district, r.dsDivision].some(function(v){
       return String(v == null ? "" : v).toLowerCase().indexOf(q) >= 0;
     });
   }
- 
+
   function renderTable(){
     var q = searchEl.value.trim();
     var rows = lastRows.filter(function(r){ return matches(r, q); });
     if (!lastRows.length){ tableHost.innerHTML = '<div class="empty">No surveys on this server yet.</div>'; return; }
     if (!rows.length){ tableHost.innerHTML = '<div class="empty">No survey matches "'+esc(q)+'".</div>'; return; }
     var html = '<table><thead><tr>' +
-      '<th>Chart</th><th>Chart ID</th><th>Site</th><th>Client</th><th>VES No.</th><th>Date</th><th>Array</th><th>Readings</th><th>Files</th><th>Recorded by</th><th>Updated</th><th>Open</th>' +
+      '<th>Chart</th><th>Chart ID</th><th>Site</th><th>Client</th><th>District / DS Division</th><th>VES No.</th><th>Date</th><th>Array</th><th>Readings</th><th>Files</th><th>Recorded by</th><th>Updated</th><th>Open</th>' +
       '</tr></thead><tbody>';
     rows.forEach(function(r){
       var id = encodeURIComponent(r.id);
@@ -155,6 +169,7 @@
         '<td style="font-family:monospace;font-size:11px;">'+esc(r.chartId||"—")+'</td>' +
         '<td>'+esc(r.siteName||"—")+'</td>' +
         '<td>'+esc(r.clientName||"—")+'</td>' +
+        '<td>'+esc([r.district, r.dsDivision].filter(Boolean).join(" / ")||"—")+'</td>' +
         '<td>'+esc(r.vesNo||"—")+'</td>' +
         '<td>'+esc(r.date||"—")+'</td>' +
         '<td><span class="pill">'+esc(r.array||"—")+'</span></td>' +
@@ -170,13 +185,13 @@
     tableHost.innerHTML = html;
     if (q) setStatus("Showing " + rows.length + " of " + lastRows.length + " survey(s)", "ok");
   }
- 
+
   function exportCsv(){
     if (!lastRows.length){ setStatus("Nothing loaded to export yet — click Refresh first.", "err"); return; }
-    var lines = ["Chart ID,Site,Client,VES No,Date,Array,Readings Count,Recorded By,Device,Updated"];
+    var lines = ["Chart ID,Site,Client,Project Office,District,DS Division,WGS84 Lat,WGS84 Lng,Kandawala E,Kandawala N,VES No,Date,Array,Readings Count,Recorded By,Device,Updated"];
     lastRows.forEach(function(r){
       lines.push([
-        r.chartId, r.siteName, r.clientName, r.vesNo, r.date, r.array, (r.readings||[]).length, r.operator, r.deviceId,
+        r.chartId, r.siteName, r.clientName, r.projectOffice, r.district, r.dsDivision, r.lat, r.lng, r.kandE, r.kandN, r.vesNo, r.date, r.array, (r.readings||[]).length, r.operator, r.deviceId,
         r.updatedAt ? new Date(r.updatedAt).toISOString() : ""
       ].map(function(v){ return '"' + String(v==null?"":v).replace(/"/g,'""') + '"'; }).join(","));
     });
@@ -187,12 +202,12 @@
     document.body.appendChild(a); a.click();
     setTimeout(function(){ document.body.removeChild(a); }, 300);
   }
- 
+
   document.getElementById("connectBtn").addEventListener("click", function(){ persist(); fetchSurveys(); });
   document.getElementById("refreshBtn").addEventListener("click", function(){ persist(); fetchSurveys(); });
   document.getElementById("exportBtn").addEventListener("click", exportCsv);
   searchEl.addEventListener("input", renderTable);
- 
+
   loadSaved();
   if (!baseUrlEl.value && location.protocol.indexOf('http') === 0) baseUrlEl.value = location.origin;
   if (baseUrlEl.value) fetchSurveys();
