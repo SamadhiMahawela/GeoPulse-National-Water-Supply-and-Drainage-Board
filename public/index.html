@@ -46,17 +46,79 @@
           <label for="f_chartId">Chart ID (auto, unique to this VES)</label>
           <input type="text" id="f_chartId" readonly>
         </div>
+        <div class="field">
+          <label for="f_projectOffice">Project office</label>
+          <input type="text" id="f_projectOffice" list="dl_projectOffice" autocomplete="off" placeholder="Type, or pick one used before">
+          <datalist id="dl_projectOffice"></datalist>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label for="f_district">District</label>
+            <select id="f_district">
+              <option value="">— select —</option>
+              <option value="Ampara">Ampara</option>
+              <option value="Anuradhapura">Anuradhapura</option>
+              <option value="Badulla">Badulla</option>
+              <option value="Batticaloa">Batticaloa</option>
+              <option value="Colombo">Colombo</option>
+              <option value="Galle">Galle</option>
+              <option value="Gampaha">Gampaha</option>
+              <option value="Hambantota">Hambantota</option>
+              <option value="Jaffna">Jaffna</option>
+              <option value="Kalutara">Kalutara</option>
+              <option value="Kandy">Kandy</option>
+              <option value="Kegalle">Kegalle</option>
+              <option value="Kilinochchi">Kilinochchi</option>
+              <option value="Kurunegala">Kurunegala</option>
+              <option value="Mannar">Mannar</option>
+              <option value="Matale">Matale</option>
+              <option value="Matara">Matara</option>
+              <option value="Monaragala">Monaragala</option>
+              <option value="Mullaitivu">Mullaitivu</option>
+              <option value="Nuwara Eliya">Nuwara Eliya</option>
+              <option value="Polonnaruwa">Polonnaruwa</option>
+              <option value="Puttalam">Puttalam</option>
+              <option value="Ratnapura">Ratnapura</option>
+              <option value="Trincomalee">Trincomalee</option>
+              <option value="Vavuniya">Vavuniya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="f_dsDivision">DS Division</label>
+            <input type="text" id="f_dsDivision" list="dl_dsDivision" autocomplete="off" placeholder="Type, or pick one used before">
+            <datalist id="dl_dsDivision"></datalist>
+          </div>
+        </div>
+
+        <div class="coord-title">Coordinates <span>(optional — fill in either system, or both)</span></div>
+        <div class="coord-sub">WGS 84 (GPS) — latitude / longitude, degrees</div>
         <div class="row2">
           <div class="field">
             <label for="f_lat">Latitude</label>
-            <input type="text" id="f_lat" inputmode="decimal" placeholder="7.1234">
+            <input type="text" id="f_lat" inputmode="decimal" placeholder="7.123456">
           </div>
           <div class="field">
             <label for="f_lng">Longitude</label>
-            <input type="text" id="f_lng" inputmode="decimal" placeholder="79.9876">
+            <input type="text" id="f_lng" inputmode="decimal" placeholder="79.987654">
           </div>
         </div>
-        <button class="btn secondary small" id="gpsBtn" type="button">📍 Capture GPS location</button>
+        <div class="coord-sub">Kandawala (Sri Lanka Grid) — easting / northing, metres</div>
+        <div class="row2">
+          <div class="field">
+            <label for="f_kandE">Easting (m)</label>
+            <input type="text" id="f_kandE" inputmode="decimal" placeholder="e.g. 100000.0">
+          </div>
+          <div class="field">
+            <label for="f_kandN">Northing (m)</label>
+            <input type="text" id="f_kandN" inputmode="decimal" placeholder="e.g. 190000.0">
+          </div>
+        </div>
+        <div class="btnrow">
+          <button class="btn secondary small" id="gpsBtn" type="button">📍 Capture GPS location</button>
+          <button class="btn secondary small" id="toKandBtn" type="button">WGS 84 → Kandawala</button>
+          <button class="btn secondary small" id="toWgsBtn" type="button">Kandawala → WGS 84</button>
+        </div>
+        <div class="note" id="coordNote">Type one system and tap its button to generate the other. Converted values are approximate (the official datum shift is only good to about 20–35 m), so enter surveyed values directly where you have them.</div>
         <div class="row2" style="margin-top:10px;">
           <div class="field">
             <label for="f_date">Date</label>
