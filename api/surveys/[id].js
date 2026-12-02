@@ -28,15 +28,20 @@ module.exports = route(async (req, res) => {
 
     const result = await query(
       `INSERT INTO surveys
-        (id, site_name, client_name, chart_id, lat, lng, date, ves_no, operator, array_type, remarks, readings, attachments, created_at, updated_at, device_id)
+        (id, site_name, client_name, chart_id, project_office, district, ds_division, lat, lng, kand_e, kand_n, date, ves_no, operator, array_type, remarks, readings, attachments, created_at, updated_at, device_id)
        VALUES
-        ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16)
+        ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20,$21)
        ON CONFLICT (id) DO UPDATE SET
         site_name   = EXCLUDED.site_name,
         client_name = EXCLUDED.client_name,
         chart_id    = EXCLUDED.chart_id,
+        project_office = EXCLUDED.project_office,
+        district    = EXCLUDED.district,
+        ds_division = EXCLUDED.ds_division,
         lat         = EXCLUDED.lat,
         lng         = EXCLUDED.lng,
+        kand_e      = EXCLUDED.kand_e,
+        kand_n      = EXCLUDED.kand_n,
         date        = EXCLUDED.date,
         ves_no      = EXCLUDED.ves_no,
         operator    = EXCLUDED.operator,
@@ -52,8 +57,13 @@ module.exports = route(async (req, res) => {
         b.siteName || "",
         b.clientName || "",
         b.chartId || "",
+        b.projectOffice || "",
+        b.district || "",
+        b.dsDivision || "",
         b.lat || "",
         b.lng || "",
+        b.kandE || "",
+        b.kandN || "",
         b.date || "",
         b.vesNo || "",
         b.operator || "",
