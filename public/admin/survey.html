@@ -56,7 +56,7 @@
     <div class="card"><h2>Photos &amp; files <span id="attCount" style="font-weight:400;color:#666;"></span></h2><div id="attHost"></div></div>
   </div>
 </main>
- 
+
 <script>
 (function(){
   "use strict";
@@ -75,32 +75,54 @@
     return (n/1048576).toFixed(1) + " MB";
   }
   function cell(label, val){ return '<div><span>'+esc(label)+'</span>'+esc(val || "—")+'</div>'; }
- 
+
   // --- chart code: identical to the app's, so the report looks the same ---
   function buildChartSVG(readings, opts){
     opts = opts || {};
     var W = 640, H = 460;
-    var mL = 60, mR = 18, mT = 18, mB = 44;
-    var plotW = W - mL - mR, plotH = H - mT - mB;
- 
+
     var isDark = (document.documentElement.getAttribute("data-theme") === "dark");
     var col = {
       grid: isDark ? "#2C3742" : "#D6D0BE",
       gridMajor: isDark ? "#44515C" : "#B9B196",
       axis: isDark ? "#B7BEC3" : "#50575C",
-      line: isDark ? "#E3A34D" : "#C67B2E",
       point: isDark ? "#12191E" : "#F6F4EE",
-      pointStroke: isDark ? "#E3A34D" : "#A9631E",
       text: isDark ? "#EDEBE3" : "#1B1E1F"
     };
- 
+    // one colour + one marker shape per MN/2 group (shape keeps them apart on a black-and-white print)
+    var palette = isDark
+      ? ["#E3A34D", "#5FB4D6", "#8FC46A", "#C58BD8", "#E8707E", "#C9C27A"]
+      : ["#C67B2E", "#1F6E8C", "#4C7F2A", "#8E4A9E", "#B23A48", "#8A7F1E"];
+
     if (readings.length < 2){
       return '<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg">' +
         '<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="none"/>' +
         '<text x="'+(W/2)+'" y="'+(H/2)+'" text-anchor="middle" font-family="sans-serif" font-size="14" fill="'+col.text+'">' +
         'Enter at least 2 valid readings (AB/2 &amp; ρa &gt; 0) to draw the curve</text></svg>';
     }
- 
+
+    // Split the readings into one curve per distinct MN/2 value.
+    // Rows with no MN/2 form their own group (only when other rows do have one).
+    var groups = [], byKey = {};
+    readings.forEach(function(r){
+      var hasMn = (typeof r.mn2 === "number" && !isNaN(r.mn2) && r.mn2 > 0);
+      var key = hasMn ? String(r.mn2) : "none";
+      if (!byKey[key]){ byKey[key] = {mn2: hasMn ? r.mn2 : null, pts: []}; groups.push(byKey[key]); }
+      byKey[key].pts.push(r);
+    });
+    groups.sort(function(a, b){
+      if (a.mn2 === null) return 1;
+      if (b.mn2 === null) return -1;
+      return a.mn2 - b.mn2;
+    });
+    groups.forEach(function(g){ g.pts.sort(function(a, b){ return a.ab2 - b.ab2; }); });
+    var multi = groups.length > 1;
+
+    var legendPerRow = 4;
+    var legendRows = multi ? Math.ceil(groups.length / legendPerRow) : 0;
+    var mL = 60, mR = 18, mT = 18 + legendRows * 20, mB = 44;
+    var plotW = W - mL - mR, plotH = H - mT - mB;
+
     var xs = readings.map(function(r){return r.ab2;});
     var ys = readings.map(function(r){return r.rho;});
     var xMinE = Math.floor(Math.log10(Math.min.apply(null, xs)));
@@ -109,20 +131,31 @@
     var yMinE = Math.floor(Math.log10(Math.min.apply(null, ys)));
     var yMaxE = Math.ceil(Math.log10(Math.max.apply(null, ys)));
     if (yMinE === yMaxE) yMaxE = yMinE + 1;
- 
+
     function xPix(v){ return mL + (Math.log10(v) - xMinE) / (xMaxE - xMinE) * plotW; }
     function yPix(v){ return mT + plotH - (Math.log10(v) - yMinE) / (yMaxE - yMinE) * plotH; }
- 
+
     function decadeLabel(e){
       var v = Math.pow(10, e);
       if (v >= 1) return v.toLocaleString();
       return v.toString();
     }
- 
+    function fmtMn(v){ return String(Math.round(v * 1000) / 1000); }
+
+    // marker shapes: 0 circle, 1 square, 2 triangle, 3 diamond, 4+ circle again
+    function marker(shape, cx, cy, color){
+      var st = ' fill="'+col.point+'" stroke="'+color+'" stroke-width="2"';
+      cx = Math.round(cx * 10) / 10; cy = Math.round(cy * 10) / 10;
+      if (shape === 1) return '<rect x="'+(cx-3.8)+'" y="'+(cy-3.8)+'" width="7.6" height="7.6"'+st+'/>';
+      if (shape === 2) return '<polygon points="'+cx+','+(cy-5)+' '+(cx+4.8)+','+(cy+3.6)+' '+(cx-4.8)+','+(cy+3.6)+'"'+st+' stroke-linejoin="round"/>';
+      if (shape === 3) return '<polygon points="'+cx+','+(cy-5.2)+' '+(cx+5.2)+','+cy+' '+cx+','+(cy+5.2)+' '+(cx-5.2)+','+cy+'"'+st+' stroke-linejoin="round"/>';
+      return '<circle cx="'+cx+'" cy="'+cy+'" r="4"'+st+'/>';
+    }
+
     var svg = [];
     svg.push('<svg viewBox="0 0 '+W+' '+H+'" xmlns="http://www.w3.org/2000/svg" font-family="'+ '-apple-system,Segoe UI,Roboto,Arial,sans-serif' +'">');
     svg.push('<rect x="0" y="0" width="'+W+'" height="'+H+'" fill="none"/>');
- 
+
     // minor + major gridlines, X
     for (var e = xMinE; e <= xMaxE; e++){
       var xMaj = xPix(Math.pow(10,e));
@@ -149,34 +182,49 @@
         }
       }
     }
- 
+
     // axes border
     svg.push('<rect x="'+mL+'" y="'+mT+'" width="'+plotW+'" height="'+plotH+'" fill="none" stroke="'+col.axis+'" stroke-width="1.1"/>');
- 
+
     // axis titles
     svg.push('<text x="'+(mL+plotW/2)+'" y="'+(H-6)+'" text-anchor="middle" font-size="11.5" fill="'+col.text+'" font-weight="600">AB/2 (m)</text>');
     svg.push('<text x="14" y="'+(mT+plotH/2)+'" text-anchor="middle" font-size="11.5" fill="'+col.text+'" font-weight="600" transform="rotate(-90 14 '+(mT+plotH/2)+')">Apparent resistivity ρa (Ω·m)</text>');
- 
-    // polyline
-    var pts = readings.map(function(r){ return xPix(r.ab2) + "," + yPix(r.rho); }).join(" ");
-    svg.push('<polyline points="'+pts+'" fill="none" stroke="'+col.line+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>');
- 
-    // points
-    readings.forEach(function(r){
-      svg.push('<circle cx="'+xPix(r.ab2)+'" cy="'+yPix(r.rho)+'" r="4" fill="'+col.point+'" stroke="'+col.pointStroke+'" stroke-width="2"/>');
+
+    // one curve per MN/2 group, all on the same axes
+    groups.forEach(function(g, gi){
+      var color = palette[gi % palette.length];
+      var shape = gi % 4;
+      if (g.pts.length > 1){
+        var pts = g.pts.map(function(r){ return xPix(r.ab2) + "," + yPix(r.rho); }).join(" ");
+        svg.push('<polyline points="'+pts+'" fill="none" stroke="'+color+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>');
+      }
+      g.pts.forEach(function(r){ svg.push(marker(shape, xPix(r.ab2), yPix(r.rho), color)); });
     });
- 
+
+    // legend (only when there is more than one curve)
+    if (multi){
+      var colW = Math.floor(plotW / legendPerRow);
+      groups.forEach(function(g, gi){
+        var lx = mL + (gi % legendPerRow) * colW;
+        var ly = 14 + Math.floor(gi / legendPerRow) * 20;
+        var color = palette[gi % palette.length];
+        svg.push('<line x1="'+lx+'" y1="'+ly+'" x2="'+(lx+22)+'" y2="'+ly+'" stroke="'+color+'" stroke-width="2.2" stroke-linecap="round"/>');
+        svg.push(marker(gi % 4, lx + 11, ly, color));
+        var label = g.mn2 === null ? "MN/2 not entered" : "MN/2 = " + fmtMn(g.mn2) + " m";
+        svg.push('<text x="'+(lx+29)+'" y="'+(ly+4)+'" font-size="11" fill="'+col.text+'">'+label+'</text>');
+      });
+    }
+
     svg.push('</svg>');
     return svg.join("");
   }
- 
+
   function validReadings(list){
     return (list || [])
-      .map(function(r){ return {ab2: parseFloat(r.ab2), rho: parseFloat(r.rho)}; })
-      .filter(function(r){ return !isNaN(r.ab2) && !isNaN(r.rho) && r.ab2>0 && r.rho>0; })
-      .sort(function(a,b){ return a.ab2 - b.ab2; });
+      .map(function(r){ return {ab2: parseFloat(r.ab2), rho: parseFloat(r.rho), mn2: parseFloat(r.mn2)}; })
+      .filter(function(r){ return !isNaN(r.ab2) && !isNaN(r.rho) && r.ab2>0 && r.rho>0; });
   }
- 
+
   function iconFor(a){
     var m = (a.mime||"").toLowerCase(), n = (a.name||"").toLowerCase();
     if (m.indexOf("pdf")>=0) return "📄";
@@ -184,33 +232,35 @@
     if (m.indexOf("sheet")>=0 || /\.xlsx?$/.test(n)) return "📊";
     return "📎";
   }
- 
+
   function render(s){
     var title = (s.siteName || "Untitled site") + (s.chartId ? "  ·  " + s.chartId : "");
     $("title").textContent = title;
     document.title = "VES record — " + (s.chartId || s.siteName || "survey");
- 
+
     var maps = (s.lat && s.lng)
       ? ' <a href="https://www.google.com/maps?q='+encodeURIComponent(s.lat+","+s.lng)+'" target="_blank" rel="noopener">open map</a>' : "";
     $("info").innerHTML =
       cell("Site / location", s.siteName) + cell("Client", s.clientName) +
+      cell("Project office", s.projectOffice) + cell("District", s.district) + cell("DS Division", s.dsDivision) +
       cell("Chart / VES ID", s.chartId) + cell("VES / station no.", s.vesNo) +
       cell("Date", s.date) + cell("Electrode array", s.array) +
-      '<div><span>Coordinates</span>'+esc((s.lat && s.lng) ? (s.lat+", "+s.lng) : "—")+maps+'</div>' +
+      '<div><span>WGS 84 (lat, lng)</span>'+esc((s.lat && s.lng) ? (s.lat+", "+s.lng) : "—")+maps+'</div>' +
+      '<div><span>Kandawala (E, N) m</span>'+esc((s.kandE && s.kandN) ? (s.kandE+", "+s.kandN) : "—")+'</div>' +
       cell("Recorded by", s.operator) +
       cell("First saved", s.createdAt ? new Date(s.createdAt).toLocaleString() : "") +
       cell("Last updated", s.updatedAt ? new Date(s.updatedAt).toLocaleString() : "") +
       '<div style="grid-column:1/-1;"><span>Field remarks</span>'+esc(s.remarks || "—")+'</div>';
- 
+
     $("chartHost").innerHTML = buildChartSVG(validReadings(s.readings)).replace("<svg ", '<svg class="chart" ');
- 
+
     var rows = (s.readings || []).filter(function(r){ return r.ab2!=="" || r.rho!==""; });
     $("readingsHost").innerHTML = rows.length
       ? '<table class="rt"><thead><tr><th>#</th><th>AB/2 (m)</th><th>MN/2 (m)</th><th>ρa (Ω·m)</th></tr></thead><tbody>' +
         rows.map(function(r,i){ return '<tr><td>'+(i+1)+'</td><td>'+esc(r.ab2)+'</td><td>'+esc(r.mn2||"—")+'</td><td>'+esc(r.rho)+'</td></tr>'; }).join("") +
         '</tbody></table>'
       : '<div class="empty">No readings saved.</div>';
- 
+
     var atts = s.attachments || [];
     var inRep = atts.filter(function(a){ return a.includeInReport; }).length;
     $("attCount").textContent = atts.length ? "— " + atts.length + " file(s), " + inRep + " in the report" : "";
@@ -225,20 +275,20 @@
         (a.dataUrl ? '<a class="dl" href="'+a.dataUrl+'" download="'+esc(a.name)+'">⬇ Download</a>' : '') +
       '</div>';
     }).join("") + '</div>' : '<div class="empty">No photos or files were attached to this survey.</div>';
- 
+
     $("content").style.display = "block";
     $("msg").style.display = "none";
   }
- 
+
   var id = new URLSearchParams(location.search).get("id");
   if (!id){ fail("No survey chosen. Go back to the list and click Full record next to a survey."); return; }
   $("reportLink").href = "/admin/report.html?id=" + encodeURIComponent(id);
- 
+
   var conn = readJson("ves_admin_connection_v1") || {};
   var sync = readJson("ves_sync_settings_v1") || {};
   var apiKey = conn.apiKey || sync.apiKey || "";
   if (!apiKey){ fail("No API key saved in this browser. Go back to the list, enter the API key, press Connect, then open the record again."); return; }
- 
+
   fetch(location.origin + "/api/surveys/" + encodeURIComponent(id), { headers: { "x-api-key": apiKey } })
     .then(function(res){
       if (res.status === 404) throw new Error("This survey was not found in the database (it may have been deleted).");
